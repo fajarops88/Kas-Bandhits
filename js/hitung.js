@@ -12,9 +12,13 @@
  *  R6  Cicilan tanpa bunga: cicilan = floor(nominal / jangka), cicilan
  *      terakhir menyerap sisa pembulatan. Status dari TOTAL NOMINAL dibayar.
  *      Jatuh tempo tanggal 29–31 dijepit ke hari terakhir bulan.
- *  R11 Transaksi berulang hanya dipakai proyeksi, mulai bulan berikutnya,
- *      dan dilewati bila bulan itu sudah ada transaksi tercatat yang sama
- *      (jenis + kategori + nominal).
+ *  R11 Transaksi berulang hanya dipakai proyeksi dan dilewati bila bulan itu
+ *      sudah ada transaksi tercatat yang sama (jenis + kategori + nominal).
+ *  R12 Bulan berjalan ikut memuat butir berulang yang tanggal kejadiannya
+ *      SETELAH hari ini. Tiap baris proyeksi punya dua saldo akhir:
+ *      saldoAkhir = saldo pasti (hanya yang bertanggal/terjadwal) dan
+ *      perkiraan = saldo pasti dikurangi estimasi pengeluaran tak terjadwal
+ *      (rata-rata 3 bulan lengkap terakhir; bulan berjalan sebanding sisa hari).
  * ===================================================================== */
 var Hitung = (function () {
   'use strict';
@@ -161,13 +165,14 @@ var Hitung = (function () {
   }
   /** Butir berulang dihitung di bulan `key`: hidup DAN ada kejadian di bulan itu. */
   function berulangAktif(b, key, data) { return berulangHidup(b, key) && tglBerulang(b, key, data) !== null; }
-  /** Kejadian berikutnya mulai bulan `dariKey` (maks. 3 tahun ke depan), untuk tampilan admin. */
-  function berulangBerikut(b, dariKey, data) {
+  /** Kejadian berikutnya mulai bulan `dariKey` (maks. 3 tahun ke depan), untuk tampilan admin.
+   *  `setelah` (opsional, yyyy-mm-dd): lewati kejadian pada/sebelum tanggal itu (R12: yang sudah lewat tidak masuk proyeksi). */
+  function berulangBerikut(b, dariKey, data, setelah) {
     for (var i = 0; i < 40; i++) {
       var key = geserBulan(dariKey, i);
       if (b.selesai && bulanValid(b.selesai) && key > b.selesai) return null;
       if (key < b.mulai) continue;
-      var t = tglBerulang(b, key, data); if (t) return t;
+      var t = tglBerulang(b, key, data); if (t && (!setelah || t > setelah)) return t;
     }
     return null;
   }
@@ -191,10 +196,48 @@ var Hitung = (function () {
     return hasil;
   }
 
-  /* ---------------- Proyeksi saldo (R5 + R6 + R11) ---------------- */
+  /* ---------------- R12: estimasi pengeluaran tak terjadwal ---------------- */
+  var EST_BULAN = 3;
+  /** Pembayaran cicilan dari pinjaman yang dihapus (dipindah ke Pengeluaran oleh server): terjadwal, bukan belanja harian. */
+  function dariCicilan(x) { return sama(x.kat, 'Tagihan') && /^cicilan\s/i.test(String(x.ket || '').trim()); }
+  /**
+   * Rata-rata pengeluaran tak terjadwal per bulan dari 3 bulan lengkap sebelum bulan berjalan.
+   * Tak terjadwal = pengeluaran tercatat, di luar pembayaran cicilan, di luar cicilan pinjaman yang dihapus, dan di luar
+   * catatan yang cocok (kategori + nominal, satu lawan satu) dengan butir berulang pengeluaran yang punya kejadian di
+   * bulan itu — saklar aktif & rentang diabaikan, karena yang dicari "apakah ini biaya rutin", bukan "apakah masih berlaku".
+   * cukup = ada transaksi tercatat di bulan ketiga terakhir atau sebelumnya; bila tidak, rata = 0 (perkiraan = saldo pasti).
+   */
+  function estimasiPengeluaran(data, hariIni) {
+    var kini = bk(hariIni), awal = geserBulan(kini, -EST_BULAN), pertama = '';
+    ['pemasukan', 'pengeluaran', 'bayar'].forEach(function (t) {
+      (data[t] || []).forEach(function (x) { if (tglValid(x.tgl) && (!pertama || x.tgl < pertama)) pertama = x.tgl; });
+    });
+    var cukup = !!pertama && bk(pertama) <= awal, bulan = [];
+    for (var i = EST_BULAN; i >= 1; i--) {
+      var key = geserBulan(kini, -i), daftar = [], cicil = 0;
+      (data.pengeluaran || []).forEach(function (x) {
+        if (bk(x.tgl) !== key) return;
+        if (dariCicilan(x)) cicil += num(x.nom); else daftar.push(x);
+      });
+      var total = jumlah(daftar), rutin = 0;
+      (data.berulang || []).forEach(function (b) {
+        if (b.jenis !== 'Pengeluaran' || num(b.nom) <= 0 || tglBerulang(b, key, data) === null) return;
+        for (var j = 0; j < daftar.length; j++) {
+          if (sama(daftar[j].kat, b.kat) && Math.round(num(daftar[j].nom)) === Math.round(num(b.nom))) { rutin += num(daftar[j].nom); daftar.splice(j, 1); return; }
+        }
+      });
+      bulan.push({ bulan: key, total: total + cicil, rutin: rutin + cicil, takTerjadwal: total - rutin });
+    }
+    var rata = cukup ? Math.round(bulan.reduce(function (s, b) { return s + b.takTerjadwal; }, 0) / EST_BULAN) : 0;
+    return { cukup: cukup, rata: rata, nBulan: EST_BULAN, dari: bulan[0].bulan, sampai: bulan[bulan.length - 1].bulan, bulan: bulan };
+  }
+
+  /* ---------------- Proyeksi saldo (R5 + R6 + R11 + R12) ---------------- */
   function proyeksi(data, hariIni, nBulan) {
     nBulan = nBulan || 36;
     var kini = bk(hariIni), saldo = saldoKas(data, hariIni);
+    var est = estimasiPengeluaran(data, hariIni), nHari = hariAkhir(+kini.slice(0, 4), +kini.slice(5, 7));
+    var sisaHari = nHari - (+hariIni.slice(8, 10)), kumEst = 0;
     var depan = {};
     function tambah(key, f, v) { (depan[key] = depan[key] || { pem: 0, pen: 0, cic: 0 })[f] += v; }
     (data.pemasukan || []).forEach(function (x) { if (x.tgl > hariIni) tambah(bk(x.tgl), 'pem', num(x.nom)); });
@@ -213,14 +256,18 @@ var Hitung = (function () {
     for (var i = 0; i < nBulan; i++) {
       var key = geserBulan(kini, i), d = depan[key] || { pem: 0, pen: 0, cic: 0 };
       var rIn = 0, rOut = 0;
-      if (i > 0) {
-        berulangBulan(data, key).forEach(function (r) { if (r.jenis === 'Pemasukan') rIn += r.nom; else rOut += r.nom; });
-      }
+      berulangBulan(data, key).forEach(function (r) {
+        if (i === 0 && !(r.tgl > hariIni)) return;                 // R12: bulan berjalan hanya kejadian setelah hari ini
+        if (r.jenis === 'Pemasukan') rIn += r.nom; else rOut += r.nom;
+      });
       var pem = d.pem + rIn, pen = d.pen + rOut, cic = d.cic;
       var akhir = awal + pem - pen - cic;
+      var e = est.cukup ? (i === 0 ? Math.round(est.rata * sisaHari / nHari) : est.rata) : 0;
+      kumEst += e;
       baris.push({
         bulan: key, berjalan: i === 0, saldoAwal: awal, pemasukan: pem, pengeluaran: pen, cicilan: cic,
-        saldoAkhir: akhir, berulangMasuk: rIn, berulangKeluar: rOut, tunggakan: i === 0 ? tunggakan : 0
+        saldoAkhir: akhir, berulangMasuk: rIn, berulangKeluar: rOut, tunggakan: i === 0 ? tunggakan : 0,
+        estimasi: e, perkiraan: akhir - kumEst
       });
       awal = akhir;
     }
@@ -353,6 +400,9 @@ var Hitung = (function () {
     function tampil(k) { return sem.indexOf(k) < 0; }
     function bersih(it) { return { pihak: it.pihak, ke: it.ke, dari: it.dari, tgl: it.tgl, nominal: it.nominal, sisa: it.sisa, lunas: it.lunas }; }
     var tb = tampil('kpi') ? totalBulan(data, kini, hariIni) : null, pg = tampil('tempo') ? pengingat(data, hariIni) : null;
+    // R12: kolom perkiraan hanya dikirim bila pemilik menyalakannya (bawaan mati) dan riwayat sudah cukup
+    var est = tampil('proyeksi') && data && data.set && data.set.publik_perkiraan === 'on' ? estimasiPengeluaran(data, hariIni) : null;
+    if (est && !est.cukup) est = null;
     return {
       hariIni: hariIni,
       saldoKas: tampil('saldo') ? saldoKas(data, hariIni) : null,
@@ -365,8 +415,11 @@ var Hitung = (function () {
         bulanDepan: pg.tujuhHari.filter(function (it) { return bk(it.tgl) > kini && it.hariLagi >= 0; }).map(bersih)
       },
       proyeksi: tampil('proyeksi') ? proyeksi(data, hariIni, 12).map(function (r) {
-        return { bulan: r.bulan, berjalan: r.berjalan, saldoAwal: r.saldoAwal, pemasukan: r.pemasukan, pengeluaran: r.pengeluaran, cicilan: r.cicilan, saldoAkhir: r.saldoAkhir };
+        var o = { bulan: r.bulan, berjalan: r.berjalan, saldoAwal: r.saldoAwal, pemasukan: r.pemasukan, pengeluaran: r.pengeluaran, cicilan: r.cicilan, saldoAkhir: r.saldoAkhir };
+        if (est) o.perkiraan = r.perkiraan;
+        return o;
       }) : null,
+      perkiraan: est && { rata: est.rata, nBulan: est.nBulan, dari: est.dari, sampai: est.sampai },
       terbaru: tampil('terbaru') ? terbaru(data, hariIni, 5).map(function (x) { return { tgl: x.tgl, jenis: x.jenis, kat: x.kat, ket: x.ket, nom: x.nom }; }) : null,
       katMasuk: tampil('kat_masuk') ? katTerbesar(data, 'Pemasukan', kini, hariIni, 5) : null,
       katKeluar: tampil('kat_keluar') ? katTerbesar(data, 'Pengeluaran', kini, hariIni, 5) : null,
@@ -418,8 +471,8 @@ var Hitung = (function () {
 
   return {
     // Versi isi modul ini. Kode.gs menolak penulisan bila Hitung.gs lebih lama dari HITUNG_MIN (berkas tertinggal saat update).
-    VERSI: '2.12.0',
-    keinginanPublik: keinginanPublik, katTerbesar: katTerbesar,
+    VERSI: '2.13.0',
+    keinginanPublik: keinginanPublik, katTerbesar: katTerbesar, estimasiPengeluaran: estimasiPengeluaran,
     pad: pad, num: num, tglValid: tglValid, bulanValid: bulanValid, bk: bk, geserBulan: geserBulan,
     tambahBulan: tambahBulan, tambahHari: tambahHari, selisihHari: selisihHari, hariAkhir: hariAkhir, idWaktu: idWaktu,
     jadwalPinjaman: jadwalPinjaman, semuaPinjaman: semuaPinjaman, saldoKas: saldoKas, totalBulan: totalBulan,

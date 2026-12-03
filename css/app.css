@@ -529,3 +529,9 @@ select.inp { appearance: none; -webkit-appearance: none; padding-right: 32px; ba
 }
 .cetak-only { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* R12 (2.13.0): kolom perkiraan proyeksi — dibedakan dari saldo pasti */
+.tbl td.perk { font-style: italic; }
+.tbl td.perk:not(.minus) { color: var(--amber-d); }
+.tbl .perk-s { display: block; font-size: 11px; font-style: italic; font-weight: 400; margin-top: 2px; white-space: nowrap; }
+.tbl .perk-s:not(.minus) { color: var(--amber-d); }

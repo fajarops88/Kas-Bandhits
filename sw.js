@@ -1,6 +1,6 @@
 /* Service worker Kas Bandhits — aset statis instan dari cache, data selalu dari server. */
-const VERSI = 'kb-1ac35d75b6';
-const ASET = ["./", "./index.html", "./admin.html", "./manifest.json", "./manifest-admin.json", "./assets/logo.svg", "./assets/icon-192.png", "./assets/apple-touch-icon.png", "./css/app.css?v=1cde5fac", "./js/config.js?v=64ec8ffa", "./js/inti.js?v=8e51c70b", "./js/publik.js?v=ba2b6610", "./js/tema.js?v=dfef444d", "./js/hitung.js?v=d4f763c3", "./js/admin.js?v=7d666222"];
+const VERSI = 'kb-0ecdb4f704';
+const ASET = ["./", "./index.html", "./admin.html", "./manifest.json", "./manifest-admin.json", "./assets/logo.svg", "./assets/icon-192.png", "./assets/apple-touch-icon.png", "./css/app.css?v=7f23c1cd", "./js/config.js?v=64ec8ffa", "./js/inti.js?v=b9719abe", "./js/publik.js?v=a21e4f09", "./js/tema.js?v=dfef444d", "./js/hitung.js?v=e015f274", "./js/admin.js?v=a1150de8"];
 const FONT = 'kb-font-v1';
 
 self.addEventListener('install', (e) => {
