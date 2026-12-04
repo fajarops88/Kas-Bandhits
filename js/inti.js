@@ -11,7 +11,7 @@
   var HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
   var KB = window.KB = {
-    VERSI: '2.13.0',   // naikkan setiap ada perubahan frontend (lihat CATATAN-VERSI.md)
+    VERSI: '2.13.1',   // naikkan setiap ada perubahan frontend (lihat CATATAN-VERSI.md)
     // Backend minimal yang memahami data yang dikirim frontend ini (frekuensi berulang & koreksi Idul Fitri sejak 2.10.0).
     // Bila backend lebih lama, penyimpanan ditahan di perangkat (tidak dikirim) sampai backend diperbarui.
     BACKEND_MIN: '2.10.0',
@@ -98,7 +98,7 @@
     }, function (err) {
       throw err && err.name === 'AbortError' ? galat('Server tidak merespons dalam 30 detik.', 'TIMEOUT') : galat('Tidak dapat terhubung ke server.', 'NET');
     }).then(function (j) {
-      KB.perf.push({ a: action, total: Math.round(performance.now() - t0), server: j && j.ms });
+      KB.perf.push({ a: action, total: Math.round(performance.now() - t0), server: j && j.ms, cached: !!(j && j.cached) });
       if (j && j.v && j.v !== KB.vServer) { KB.vServer = j.v; KB.ls.set('kb_vserver', j.v); }   // versi backend yang menjawab
       if (KB.perf.length > 80) KB.perf.shift();
       if (!j || j.ok !== true) throw galat((j && j.message) || 'Terjadi kesalahan.', (j && j.code) || 'ERR');
@@ -121,9 +121,9 @@
   /** Ringkasan per aksi di console: KB.perfTabel() → jumlah, rata-rata total, rata-rata waktu server, jaringan. */
   KB.perfTabel = function () {
     var g = {};
-    KB.perf.forEach(function (p) { var x = g[p.a] = g[p.a] || { n: 0, total: 0, server: 0 }; x.n++; x.total += p.total; x.server += p.server || 0; });
+    KB.perf.forEach(function (p) { var x = g[p.a] = g[p.a] || { n: 0, total: 0, server: 0, cache: 0 }; x.n++; x.total += p.total; x.server += p.server || 0; if (p.cached) x.cache++; });
     var t = {};
-    Object.keys(g).forEach(function (a) { var x = g[a]; t[a] = { kali: x.n, 'total ms': Math.round(x.total / x.n), 'server ms': Math.round(x.server / x.n), 'jaringan ms': Math.round((x.total - x.server) / x.n) }; });
+    Object.keys(g).forEach(function (a) { var x = g[a]; t[a] = { kali: x.n, 'total ms': Math.round(x.total / x.n), 'server ms': Math.round(x.server / x.n), 'jaringan ms': Math.round((x.total - x.server) / x.n), 'dari cache': x.cache + '/' + x.n }; });
     if (console.table) console.table(t); return t;
   };
   /** Bangunkan server Apps Script lebih awal (maks. 1× per 4 menit). */

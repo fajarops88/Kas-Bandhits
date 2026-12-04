@@ -166,6 +166,7 @@
     const op = S.ob[0];
     P.jalan = true; statusSync();
     kirimOp(op).then(j => {
+      SK.tulisN++;                                          // sinkron yang sedang berjalan menjadi basi (lihat sinkron())
       P.coba = 0; P.cobaErr = 0; S.ob.shift(); simpanOb();
       const r = j.r || {};
       if (op.act === 'simpan') {
@@ -207,19 +208,29 @@
       throw e;
     });
   }
-  const SK = { jalan: false };
+  // tulisN naik setiap server mengonfirmasi penulisan. Balasan sinkron yang dimulai SEBELUM konfirmasi itu bisa berisi
+  // data lama (dibaca server sebelum penulisan) → dibuang lalu sinkron diulang (2.13.1, perbaikan balapan sinkron).
+  // ulang: permintaan sinkron yang datang saat sinkron lain berjalan tidak dibuang, tetapi dijalankan sesudahnya.
+  const SK = { jalan: false, tulisN: 0, ulang: null };
   function sinkron(paksa, penuh) {
-    if (!sesiValid() || SK.jalan) return Promise.resolve();
+    if (!sesiValid()) return Promise.resolve();
+    if (SK.jalan) { if (paksa) SK.ulang = { penuh: !!penuh || !!(SK.ulang && SK.ulang.penuh) }; return Promise.resolve(); }
     if (!paksa && Date.now() - S.sinkronT < 20000) return Promise.resolve();
     SK.jalan = true; statusSync();
+    const n0 = SK.tulisN;
     return panggil('data.sinkron', { ver: penuh ? 0 : S.ver }).then(j => {
+      if (SK.tulisN !== n0) { if (!SK.ulang) SK.ulang = { penuh: !!penuh }; return; }   // basi: ada penulisan selesai selama menunggu
       S.sinkronT = Date.now(); S.galat = '';
       if (j.r.same) return;
       S.data = normal(j.r.data); S.ver = j.r.ver;
       S.ob.forEach(terapkan);                                // operasi yang belum terkirim tetap di atas data server
       S.rev++; simpanData(); render();
     }).catch(e => { if (e.code !== 'AUTH') S.galat = e.message; })
-      .finally(() => { SK.jalan = false; statusSync(); });
+      .finally(() => {
+        SK.jalan = false; statusSync();
+        const u = SK.ulang; SK.ulang = null;
+        if (u) setTimeout(() => sinkron(true, u.penuh), 0);
+      });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && UI.shell) { sinkron(false); pompa(); } });
 
