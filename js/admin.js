@@ -537,19 +537,11 @@
     const bocorKpi = !pubTampil('kpi') && (pubTampil('kat_masuk') || pubTampil('kat_keluar'));
     return PUB.map(d => `<div class="set-row menu-row ${pubTampil(d[0]) ? '' : 'mati'}"><div class="t"><b>${ic(d[2], 's18')}${d[1]}</b><small>${d[3]}${pubTampil(d[0]) ? '' : ' · disembunyikan'}</small></div>
       <label class="switch"><input type="checkbox" data-act="pub-tampil" data-k="${d[0]}" ${pubTampil(d[0]) ? 'checked' : ''} aria-label="Tampilkan ${d[1]} di halaman publik"><span></span></label></div>`).join('') +
-      htmlPubPerkiraan() +
       (bocor ? `<div class="card-b"><div class="note warn">${ic('warning')}<div>Saldo kas disembunyikan, tetapi <b>Proyeksi</b> masih menampilkan saldo awal dan saldo akhir tiap bulan, jadi saldo tetap bisa diperkirakan. Sembunyikan Proyeksi juga bila perlu.</div></div></div>` : '') +
       (bocorKpi ? `<div class="card-b"><div class="note warn">${ic('warning')}<div>Pemasukan &amp; pengeluaran disembunyikan, tetapi kartu <b>kategori terbesar</b> masih menampilkan nominal per kategori, jadi totalnya bisa diperkirakan.</div></div></div>` : '');
   }
-  /* R12: opsi kolom perkiraan di proyeksi publik. Bawaan mati (pengunjung hanya melihat saldo pasti).
-     Butuh backend 2.13.0 — backend lama menolak pengaturan publik_perkiraan, jadi saklarnya dikunci. */
-  function htmlPubPerkiraan() {
-    const on = S.data.set.publik_perkiraan === 'on', vOk = !KB.vServer || KB.versiBanding(KB.vServer, '2.13.0') >= 0, est = M().est;
-    const ket = 'Saldo pasti dikurangi rata-rata belanja yang tidak terjadwal. Bila mati, pengunjung hanya melihat saldo pasti' +
-      (!est.cukup ? ' · riwayat belum ' + est.nBulan + ' bulan lengkap, kolom belum muncul' : '') + (!pubTampil('proyeksi') ? ' · Proyeksi sedang disembunyikan' : '') + (vOk ? '' : ' · butuh backend 2.13.0');
-    return `<div class="set-row menu-row ${on ? '' : 'mati'}" data-pub-perk><div class="t"><b>${ic('show_chart', 's18')}Kolom perkiraan di Proyeksi</b><small>${ket}</small></div>
-      <label class="switch"><input type="checkbox" data-act="pub-perkiraan" ${on ? 'checked' : ''} ${vOk ? '' : 'disabled'} aria-label="Tampilkan kolom perkiraan di proyeksi halaman publik"><span></span></label></div>`;
-  }
+  /* 2.13.2: saklar "Kolom perkiraan di Proyeksi" dihapus dari Pengaturan. Perkiraan tidak ditampilkan di mana pun
+     (keputusan pemilik 5 Des 2026); hitungannya tetap ada di Hitung.gs/hitung.js dan ekspor CSV. */
   VIEW.dashboard = function () {
     const m = M(), b = m.bulan, p0 = m.proy[0], lalu = H.totalBulan(S.data, H.geserBulan(m.kini, -1));
     const delta = (a, z) => z ? Math.round((a - z) / z * 100) : null;
@@ -564,7 +556,7 @@
       btn('dash-atur', 'Atur tampilan', 'tune', 'ghost' + (UI.dashAtur ? ' on' : ''), `aria-expanded="${!!UI.dashAtur}"`) + btn('bayar-pilih', 'Catat cicilan', 'account_balance', '') + btn('tx-baru', 'Pengeluaran', 'north_east', '', 'data-jenis="Pengeluaran"') + btn('tx-baru', 'Pemasukan', 'south_west', 'pri', 'data-jenis="Pemasukan"')) +
       dashSusun({
         kpi: `<div class="grid g3">
-        ${metric('Saldo kas saat ini', uang(m.saldo), `Akhir bulan ini, pasti: <b class="num uang" style="color:#fff">${KB.rp(p0.saldoAkhir)}</b>${m.est.cukup ? ` · perkiraan <b class="num uang" style="color:#fff">${KB.rp(p0.perkiraan)}</b>` : ''}`, 'account_balance_wallet', '', 'hero')}
+        ${metric('Saldo kas saat ini', uang(m.saldo), `Akhir bulan ini, pasti: <b class="num uang" style="color:#fff">${KB.rp(p0.saldoAkhir)}</b>`, 'account_balance_wallet', '', 'hero')}
         ${metric('Pemasukan ' + KB.BULAN[+m.kini.slice(5) - 1], `<span class="plus">${uang(b.pemasukan)}</span>`, `${b.jmlPemasukan} transaksi ${chipD(dIn, true)}`, 'south_west', 'var(--green-d)')}
         ${metric('Pengeluaran ' + KB.BULAN[+m.kini.slice(5) - 1], `<span class="minus">${uang(b.pengeluaran)}</span>`, `${b.jmlPengeluaran} transaksi${b.cicilan ? ' · cicilan ' + uang(b.cicilan) : ''} ${chipD(dOut, false)}`, 'north_east', 'var(--red-d)')}
       </div>`,
@@ -572,9 +564,9 @@
         <div class="card-b">${due.length ? `<div class="hscroll">${due.map(it => itemDue(it)).join('')}</div>` : kosong('event_available', 'Tidak ada cicilan dalam 7 hari ke depan', m.pg.sisaBulan ? 'Sisa cicilan bulan ini ' + KB.rp(m.pg.sisaBulan) : '')}</div></div>`,
         proyeksi: `<div class="card"><div class="card-h">${ic('query_stats', 's18')}<h2>Proyeksi saldo 4 bulan</h2><span class="sp"></span><a href="#/proyeksi" class="sub">36 bulan ${ic('chevron_right', 's16')}</a></div>
           <div class="tbl-w desk-saja"><table class="tbl"><thead><tr><th>Bulan</th><th class="r">Pemasukan</th><th class="r">Pengeluaran</th><th class="r">Cicilan</th><th class="r">Saldo pasti</th></tr></thead><tbody>
-          ${m.proy.slice(0, 4).map(r => `<tr class="${r.berjalan ? 'sorot' : ''}"><td>${esc(KB.bulanPendek(r.bulan))}</td><td class="r plus">${uang(r.pemasukan)}</td><td class="r minus">${uang(r.pengeluaran)}</td><td class="r">${uang(r.cicilan)}</td><td class="r"><b class="${r.saldoAkhir < 0 ? 'minus' : ''}">${uang(r.saldoAkhir)}</b>${m.est.cukup ? `<small class="perk-s ${r.perkiraan < 0 ? 'minus' : ''}">perkiraan ${KB.rp(r.perkiraan)}</small>` : ''}</td></tr>`).join('')}
+          ${m.proy.slice(0, 4).map(r => `<tr class="${r.berjalan ? 'sorot' : ''}"><td>${esc(KB.bulanPendek(r.bulan))}</td><td class="r plus">${uang(r.pemasukan)}</td><td class="r minus">${uang(r.pengeluaran)}</td><td class="r">${uang(r.cicilan)}</td><td class="r"><b class="${r.saldoAkhir < 0 ? 'minus' : ''}">${uang(r.saldoAkhir)}</b></td></tr>`).join('')}
           </tbody></table></div>
-          <div class="list hp-saja">${m.proy.slice(0, 4).map(r => `<div class="trow" style="min-height:52px${r.berjalan ? ';background:var(--teal-bg)' : ''}"><div class="t"><b>${esc(KB.bulanPendek(r.bulan))}${r.berjalan ? ' · berjalan' : ''}</b><small>Masuk ${KB.rpPendek(r.pemasukan)} · keluar ${KB.rpPendek(r.pengeluaran)} · cicilan ${KB.rpPendek(r.cicilan)}${m.est.cukup ? ` · <span class="${r.perkiraan < 0 ? 'minus' : ''}">perkiraan ${KB.rpPendek(r.perkiraan)}</span>` : ''}</small></div><div class="n ${r.saldoAkhir < 0 ? 'minus' : ''}">${uang(r.saldoAkhir)}<small>saldo pasti</small></div></div>`).join('')}</div>
+          <div class="list hp-saja">${m.proy.slice(0, 4).map(r => `<div class="trow" style="min-height:52px${r.berjalan ? ';background:var(--teal-bg)' : ''}"><div class="t"><b>${esc(KB.bulanPendek(r.bulan))}${r.berjalan ? ' · berjalan' : ''}</b><small>Masuk ${KB.rpPendek(r.pemasukan)} · keluar ${KB.rpPendek(r.pengeluaran)} · cicilan ${KB.rpPendek(r.cicilan)}</small></div><div class="n ${r.saldoAkhir < 0 ? 'minus' : ''}">${uang(r.saldoAkhir)}<small>saldo pasti</small></div></div>`).join('')}</div>
           ${p0.tunggakan ? `<div class="card-f"><span class="pill bad">${ic('warning', 's16')}Termasuk tunggakan ${KB.rp(p0.tunggakan)}</span></div>` : ''}</div>`,
         terakhir: `<div class="card"><div class="card-h">${ic('receipt_long', 's18')}<h2>Transaksi terakhir</h2><span class="sp"></span><a href="#/riwayat" class="sub">Riwayat ${ic('chevron_right', 's16')}</a></div>
           <div class="list">${terbaru.length ? terbaru.map(x => rowTx(x, { aksi: false })).join('') : kosong('receipt_long', 'Belum ada transaksi', 'Mulai catat pemasukan atau pengeluaran.')}</div></div>`,
@@ -855,22 +847,20 @@
 
   /* ---------- Proyeksi ---------- */
   VIEW.proyeksi = function () {
-    const m = M(), p = m.proy, est = m.est, terendah = p.reduce((a, r) => r.saldoAkhir < a.saldoAkhir ? r : a, p[0]);
-    const adaBerulang = S.data.berulang.some(b => b.aktif), ck = est.cukup;
-    const perkTeks = r => ck ? ` · perkiraan <b class="num">${KB.rp(r.perkiraan)}</b>` : '';
-    return pageH('Analisis', 'Proyeksi saldo 36 bulan', 'Saldo pasti: saldo kas hari ini, ditambah transaksi bertanggal ke depan dan transaksi berulang yang belum terjadi, dikurangi cicilan yang belum dibayar. Perkiraan: saldo pasti dikurangi estimasi belanja yang belum terjadwal.', btn('csv-proyeksi', 'Ekspor CSV', 'download', '')) +
+    // 2.13.2: kolom, garis grafik, dan catatan Perkiraan tidak ditampilkan lagi (keputusan pemilik 5 Des 2026).
+    const m = M(), p = m.proy, terendah = p.reduce((a, r) => r.saldoAkhir < a.saldoAkhir ? r : a, p[0]);
+    const adaBerulang = S.data.berulang.some(b => b.aktif);
+    return pageH('Analisis', 'Proyeksi saldo 36 bulan', 'Saldo pasti: saldo kas hari ini, ditambah transaksi bertanggal ke depan dan transaksi berulang yang belum terjadi, dikurangi cicilan yang belum dibayar. Belanja harian yang belum dicatat tidak dihitung.', btn('csv-proyeksi', 'Ekspor CSV', 'download', '')) +
       (adaBerulang ? '' : `<div class="note warn mb12">${ic('lightbulb')}<div>Belum ada <b>transaksi berulang</b>. Tanpa itu, bulan-bulan berikutnya hanya memuat cicilan dan transaksi yang sudah dicatat bertanggal ke depan. <a href="#/berulang">Tambah gaji atau sewa</a>.</div></div>`) +
       `<div class="grid g4">
         ${metric('Saldo kas hari ini', uang(m.saldo), 'transaksi s.d. ' + KB.tglPendek(m.t), 'account_balance_wallet', '', 'hero')}
-        ${metric('Akhir ' + KB.bulanPendek(p[0].bulan) + ' · pasti', `<span class="${p[0].saldoAkhir < 0 ? 'minus' : ''}">${uang(p[0].saldoAkhir)}</span>`, (p[0].tunggakan ? 'termasuk tunggakan ' + KB.rp(p[0].tunggakan) : 'setelah cicilan bulan ini') + perkTeks(p[0]), 'event')}
-        ${metric('Akhir ' + KB.bulanPendek(p[11].bulan) + ' · pasti', `<span class="${p[11].saldoAkhir < 0 ? 'minus' : ''}">${uang(p[11].saldoAkhir)}</span>`, '12 bulan' + perkTeks(p[11]), 'date_range')}
+        ${metric('Akhir ' + KB.bulanPendek(p[0].bulan) + ' · pasti', `<span class="${p[0].saldoAkhir < 0 ? 'minus' : ''}">${uang(p[0].saldoAkhir)}</span>`, (p[0].tunggakan ? 'termasuk tunggakan ' + KB.rp(p[0].tunggakan) : 'setelah cicilan bulan ini'), 'event')}
+        ${metric('Akhir ' + KB.bulanPendek(p[11].bulan) + ' · pasti', `<span class="${p[11].saldoAkhir < 0 ? 'minus' : ''}">${uang(p[11].saldoAkhir)}</span>`, '12 bulan', 'date_range')}
         ${metric('Titik terendah · pasti', `<span class="${terendah.saldoAkhir < 0 ? 'minus' : ''}">${uang(terendah.saldoAkhir)}</span>`, esc(KB.bulan(terendah.bulan)), 'trending_down', terendah.saldoAkhir < 0 ? 'var(--red-d)' : 'var(--amber-d)')}
       </div>
-      ${ck ? `<div class="note mt16" data-perk>${ic('info')}<div><b>Perkiraan</b> = saldo pasti dikurangi rata-rata belanja yang tidak terjadwal, <b class="num">${KB.rp(est.rata)}</b> per bulan (${esc(KB.bulanPendek(est.dari))} – ${esc(KB.bulanPendek(est.sampai))}, tanpa cicilan dan pengeluaran rutin dari menu Berulang). Bulan berjalan dihitung sebanding sisa hari. Pemasukan yang tidak terjadwal tidak dihitung. Angka ini perkiraan, bukan kepastian.</div></div>`
-        : `<div class="note mt16" data-perk>${ic('info')}<div><b>Perkiraan belum tersedia.</b> Butuh catatan minimal ${est.nBulan} bulan lengkap (sejak ${esc(KB.bulan(est.dari))}) untuk menghitung rata-rata belanja yang tidak terjadwal. Sampai saat itu hanya saldo pasti yang ditampilkan.</div></div>`}
-      <div class="card mt16"><div class="card-h">${ic('show_chart', 's18')}<h2>Tren saldo akhir bulan</h2><span class="sp"></span>${ck ? `<div class="legend"><span><i class="dot" style="background:#0E9594"></i>Pasti</span><span><i class="dot" style="background:#F79009"></i>Perkiraan</span></div>` : ''}<span class="sub">${esc(KB.bulanPendek(p[0].bulan))} – ${esc(KB.bulanPendek(p[35].bulan))}</span></div><div class="card-b">${grafikGaris(p, ck)}</div></div>
-      <div class="card mt16"><div class="card-h"><h2>Rincian per bulan</h2></div><div class="tbl-w" style="max-height:560px;overflow:auto"><table class="tbl"><thead><tr><th>#</th><th>Bulan</th><th class="r">Saldo awal</th><th class="r">Pemasukan</th><th class="r">Pengeluaran</th><th class="r">Cicilan</th><th class="r">Saldo pasti</th>${ck ? '<th class="r">Perkiraan</th>' : ''}</tr></thead><tbody>
-        ${p.map((r, i) => `<tr class="${r.berjalan ? 'sorot' : ''}"><td class="mono faint">${i + 1}</td><td>${esc(KB.bulan(r.bulan))}${r.berjalan ? ' <span class="pill info">Berjalan</span>' : ''}</td><td class="r">${uang(r.saldoAwal)}</td><td class="r plus" title="${r.berulangMasuk ? 'termasuk berulang ' + KB.rp(r.berulangMasuk) : ''}">${uang(r.pemasukan)}</td><td class="r minus" title="${r.berulangKeluar ? 'termasuk berulang ' + KB.rp(r.berulangKeluar) : ''}">${uang(r.pengeluaran)}</td><td class="r">${uang(r.cicilan)}</td><td class="r"><b class="${r.saldoAkhir < 0 ? 'minus' : ''}">${uang(r.saldoAkhir)}</b></td>${ck ? `<td class="r perk ${r.perkiraan < 0 ? 'minus' : ''}" title="estimasi belanja ${KB.rp(r.estimasi)}">${uang(r.perkiraan)}</td>` : ''}</tr>`).join('')}
+      <div class="card mt16"><div class="card-h">${ic('show_chart', 's18')}<h2>Tren saldo akhir bulan</h2><span class="sp"></span><span class="sub">${esc(KB.bulanPendek(p[0].bulan))} – ${esc(KB.bulanPendek(p[35].bulan))}</span></div><div class="card-b">${grafikGaris(p, false)}</div></div>
+      <div class="card mt16"><div class="card-h"><h2>Rincian per bulan</h2></div><div class="tbl-w" style="max-height:560px;overflow:auto"><table class="tbl"><thead><tr><th>#</th><th>Bulan</th><th class="r">Saldo awal</th><th class="r">Pemasukan</th><th class="r">Pengeluaran</th><th class="r">Cicilan</th><th class="r">Saldo pasti</th></tr></thead><tbody>
+        ${p.map((r, i) => `<tr class="${r.berjalan ? 'sorot' : ''}"><td class="mono faint">${i + 1}</td><td>${esc(KB.bulan(r.bulan))}${r.berjalan ? ' <span class="pill info">Berjalan</span>' : ''}</td><td class="r">${uang(r.saldoAwal)}</td><td class="r plus" title="${r.berulangMasuk ? 'termasuk berulang ' + KB.rp(r.berulangMasuk) : ''}">${uang(r.pemasukan)}</td><td class="r minus" title="${r.berulangKeluar ? 'termasuk berulang ' + KB.rp(r.berulangKeluar) : ''}">${uang(r.pengeluaran)}</td><td class="r">${uang(r.cicilan)}</td><td class="r"><b class="${r.saldoAkhir < 0 ? 'minus' : ''}">${uang(r.saldoAkhir)}</b></td></tr>`).join('')}
       </tbody></table></div></div>`;
   };
 
@@ -1507,10 +1497,6 @@
         antre({ act: 'set', kunci: 'publik_sembunyi', nilai: PUB.map(x => x[0]).filter(x => sem.indexOf(x) > -1).join(',') });
       }
       KB.toast(d[1] + (el.checked ? ' ditampilkan di halaman publik.' : ' disembunyikan dari halaman publik.'));
-    },
-    'pub-perkiraan': (el) => {
-      antre({ act: 'set', kunci: 'publik_perkiraan', nilai: el.checked ? 'on' : 'off' });
-      KB.toast(el.checked ? 'Kolom perkiraan ditampilkan di proyeksi publik.' : 'Proyeksi publik hanya menampilkan saldo pasti.');
     },
     'pub-semua': () => {
       if (pubSembunyi().length) antre({ act: 'set', kunci: 'publik_sembunyi', nilai: '' });

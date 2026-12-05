@@ -1,7 +1,7 @@
 /* =====================================================================
  * KAS BANDHITS — Halaman publik (hanya baca, tanpa login)
  * Bagian: saldo kas, pemasukan & pengeluaran bulan berjalan, kategori pemasukan & pengeluaran terbesar,
- * pengingat jatuh tempo per minggu (tiap minggu bisa dibuka/tutup), proyeksi 12 bulan (saldo pasti, + perkiraan bila dinyalakan),
+ * pengingat jatuh tempo per minggu (tiap minggu bisa dibuka/tutup), proyeksi 12 bulan (saldo pasti saja),
  * keinginan & hajatan, 5 transaksi terbaru. Bagian yang disembunyikan pemilik
  * dikirim server sebagai null dan dilewati. Kartu utama berkilau terus dan membesar saat disorot;
  * cicilan yang mendekati jatuh tempo (≤ 7 hari) berdenyut sampai dibayar.
@@ -122,19 +122,16 @@
     html += '<div class="minggu">' + kartu + '</div></section>';
     }
     // 5. Proyeksi (12 bulan; jumlah baris mengikuti data dari server). Saldo akhir = saldo pasti.
-    //    Kolom perkiraan hanya ada bila pemilik menyalakannya (server mengirim s.perkiraan); backend lama tidak mengirimnya.
-    var nPr = s.proyeksi ? s.proyeksi.length : 0, perk = nPr && s.perkiraan && s.proyeksi[0].perkiraan != null ? s.perkiraan : null;
+    //    2.13.2: kolom perkiraan tidak ditampilkan lagi (keputusan pemilik 5 Des 2026), walaupun server masih mengirim s.perkiraan.
+    var nPr = s.proyeksi ? s.proyeksi.length : 0;
     if (nPr) html += '<section><div class="sec-h"><div class="t"><h2>Proyeksi ' + nPr + ' bulan</h2><p>Bulan berjalan dan ' + (nPr - 1) + ' bulan berikutnya · saldo pasti dari transaksi yang sudah terjadwal</p></div></div>' +
       '<div class="card"><div class="tbl-w"><table class="tbl"><thead><tr><th>Bulan</th><th class="r">Saldo awal</th><th class="r">Pemasukan</th><th class="r">Pengeluaran</th><th class="r">Cicilan</th><th class="r">Saldo pasti</th>' +
-      (perk ? '<th class="r">Perkiraan</th>' : '') + '</tr></thead><tbody>' +
+      '</tr></thead><tbody>' +
       s.proyeksi.map(function (r) {
         return '<tr class="' + (r.berjalan ? 'sorot' : '') + '"><td>' + esc(KB.bulanPendek(r.bulan)) + (r.berjalan ? ' <span class="pill info">Berjalan</span>' : '') + '</td>' +
           '<td class="r">' + uang(r.saldoAwal) + '</td><td class="r plus">' + uang(r.pemasukan) + '</td><td class="r minus">' + uang(r.pengeluaran) + '</td>' +
-          '<td class="r">' + uang(r.cicilan) + '</td><td class="r"><b class="' + (r.saldoAkhir < 0 ? 'minus' : '') + '">' + uang(r.saldoAkhir) + '</b></td>' +
-          (perk ? '<td class="r perk ' + (r.perkiraan < 0 ? 'minus' : '') + '">' + uang(r.perkiraan) + '</td>' : '') + '</tr>';
+          '<td class="r">' + uang(r.cicilan) + '</td><td class="r"><b class="' + (r.saldoAkhir < 0 ? 'minus' : '') + '">' + uang(r.saldoAkhir) + '</b></td></tr>';
       }).join('') + '</tbody></table></div>' +
-      (perk ? '<div class="card-f"><small class="muted">' + ic('info', 's16') + ' Perkiraan = saldo pasti dikurangi rata-rata belanja tak terjadwal ' + esc(KB.rp(perk.rata)) + ' per bulan (' +
-        esc(KB.bulanPendek(perk.dari)) + ' – ' + esc(KB.bulanPendek(perk.sampai)) + '). Hanya perkiraan, bukan kepastian.</small></div>' : '') +
       '</div></section>';
     // 5b. Keinginan & hajatan — hanya dilihat (tanpa tombol ubah/geser/hapus)
     var kg = s.keinginan, PR = [['Tinggi', 'bad', 'priority_high'], ['Sedang', 'warn', 'drag_handle'], ['Rendah', 'info', 'low_priority']];
